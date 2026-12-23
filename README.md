@@ -1,5 +1,6 @@
 <p align="center">
-  <img src="assets/banner.svg" alt="Periscope — See the ledger through your own node." width="100%">
+  <img src="assets/banner.jpg" alt="A brass periscope rising above a sea-green ocean, looking over a chain of glowing blocks" width="100%">
+  <br><img src="assets/banner.svg" alt="Periscope — See the ledger through your own node." width="100%">
 </p>
 
 <p align="center">
