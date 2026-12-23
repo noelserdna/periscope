@@ -1,0 +1,24 @@
+{
+ "core_api": "http://127.0.0.1:3333/core",
+ "engine_state_api": "http://127.0.0.1:3336/engine-state",
+ "listen": "127.0.0.1:5299",
+ "data_dir": "../data-test",
+ "start_state_version": 1,
+ "public_gateway": "https://stokenet.radixdlt.com",
+ "check_interval_secs": 120,
+ "_comment": "Test instance: third-party Stokenet components with events in the first synced millions of state versions (and the faucet), to compare with the public Gateway while the node syncs.",
+ "components": [
+  "component_tdx_2_1cpep6q8xe0a68wx05zazt9utma8wq8tj6z6mv0syj66q00sf0h68aq",
+  "component_tdx_2_1cr8023kt9umcfcdspymk0ue0xm3vkrle69zw4p23f0hwnaqygkw0vv",
+  "component_tdx_2_1czp4asekttalheeen7xlye5hknye98ph4twzjampnd5mmd6xzkyje6",
+  "component_tdx_2_1cr96jq08h879jdc4thlvj607rrlqln83zqxj244ae9u5yserkmlw5n",
+  "component_tdx_2_1crfl5r3alwrswtjlw0j4cmcd893krk0quas90jthsr4t0agyh28psf",
+  "component_tdx_2_1cpq4gf4nalv0hyrs5e0uepk82kzt09y7n3dy5sux4degv8awa7rkdk",
+  "component_tdx_2_1cqy4uaftwt63jeu84gjckhu5hfrmgq8mg0ns7zhed35jh4qgxlvwgp",
+  "component_tdx_2_1cqjg5jesqyxj5gn72tllfpaw90u68w3qnhc87xawfajl78lwflv5kz",
+  "component_tdx_2_1cqnlwh3xxjnk9vcthcgas2r0vylldapzuku528tx3wddg9vywuj0vk",
+  "component_tdx_2_1cz9m6l2wqjqppcdvwkwttgu5qq8kyqgc49dpndvv8asgu6ze7yjruh",
+  "component_tdx_2_1czkv2ypv8v3kl9p7z3ycr2gg00te37jvn5u9lguj29q43zqx9ta966",
+  "component_tdx_2_1cptxxxxxxxxxfaucetxxxxxxxxx000527798379xxxxxxxxxyulkzl"
+ ]
+}

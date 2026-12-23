@@ -1,0 +1,5 @@
+target/
+data/
+data-test/
+# your own configuration (start from config.example.json)
+/config.json

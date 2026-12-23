@@ -1,0 +1,33 @@
+{
+ "_comment": "Template for config.json (copy it: cp config.example.json config.json). JSON has no comments, so keys starting with '_' are ignored and used as notes. Only start_state_version and components are required; the rest show their defaults.",
+
+ "_core_api": "Core API of your full node (babylon-node). Bind it to localhost only.",
+ "core_api": "http://127.0.0.1:3333/core",
+
+ "_engine_state_api": "Engine State API of the same node: event schemas, entity ancestry, metadata and package code.",
+ "engine_state_api": "http://127.0.0.1:3336/engine-state",
+
+ "_listen": "Address of gateway-lite's HTTP API. There is no TLS or authentication: keep it on 127.0.0.1.",
+ "listen": "127.0.0.1:5208",
+
+ "_data_dir": "Index, cursor and logs (index.jsonl, cursor.json, check.jsonl, latency.jsonl, indexer.jsonl, requests.jsonl). Relative to this file.",
+ "data_dir": "data",
+
+ "_start_state_version": "First state version to index. Set it just before the oldest of your components was deployed: nothing earlier is served. Lowering it later, or adding a component, makes gateway-lite read the stream again from here (the old files are kept as *.before-<ms>).",
+ "start_state_version": 46000000,
+
+ "_public_gateway": "Optional. Public Gateway used for the continuous cross-check and the latency probe. Remove the key to disable both.",
+ "public_gateway": "https://stokenet.radixdlt.com",
+
+ "_check_interval_secs": "Seconds between cross-check rounds.",
+ "check_interval_secs": 60,
+
+ "_components": "Global component addresses to index. A transaction is indexed when one of its events was emitted by a listed component or by an entity it owns (its vaults, for example). Each entry is an address string or an object: address, optional name (a note for you), optional probe (default true: include it in the latency probe, one public Gateway query per component).",
+ "components": [
+  {
+   "address": "component_tdx_2_1cptxxxxxxxxxfaucetxxxxxxxxx000527798379xxxxxxxxxyulkzl",
+   "name": "Stokenet faucet (example only: it is busy, about 50 indexed transactions per 1,000 state versions; replace it with your own components)",
+   "probe": true
+  }
+ ]
+}

@@ -1,0 +1,23 @@
+[package]
+name = "gateway-lite"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.92"
+license = "Apache-2.0"
+description = "A light Radix Gateway: a subset of the Gateway API served from the Core API of your own full node, indexing only the components you configure (Stokenet)."
+readme = "README.md"
+keywords = ["radix", "gateway", "indexer", "stokenet", "blockchain"]
+categories = ["command-line-utilities"]
+
+[dependencies]
+radix-common = { version = "=1.4.0", features = ["serde"] }
+tiny_http = "0.12"
+ureq = { version = "2", features = ["json"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+hex = "0.4"
+
+[profile.release]
+opt-level = 3
+
+[workspace]
+resolver = "3"
