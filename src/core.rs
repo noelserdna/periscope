@@ -3,9 +3,9 @@
 use serde_json::{json, Value};
 use std::time::Duration;
 
-/// Fixed network: gateway-lite has only been built and tested against Stokenet (see README, Limitations).
+/// Fixed network: periscope has only been built and tested against Stokenet (see README, Limitations).
 pub const NETWORK: &str = "stokenet";
-const UA: &str = concat!("gateway-lite/", env!("CARGO_PKG_VERSION"));
+const UA: &str = concat!("periscope/", env!("CARGO_PKG_VERSION"));
 
 /// A JSON POST. Ok((status, body)) for any HTTP answer, Err for transport failures.
 pub fn post(url: &str, body: &Value, timeout: Duration) -> Result<(u16, Value), String> {

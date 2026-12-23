@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Compatibility check: reads a component's stream the way a typical client does (from a state version, Asc, 100 per
-page, receipt events, cursor + at_ledger_state), from gateway-lite and from the public Gateway, up to a common state
+page, receipt events, cursor + at_ledger_state), from periscope and from the public Gateway, up to a common state
 version, and compares what the client would get: state version, intent hash, confirmed_at and the component's own
 events (name + data). Also compares committed-details and transaction/status for a random sample of the
 transactions.
@@ -16,7 +16,7 @@ PUBLIC = "https://stokenet.radixdlt.com"
 
 def post(base, path, body):
     r = urllib.request.Request(base + path, data=json.dumps(body).encode(),
-                               headers={"content-type": "application/json", "user-agent": "gateway-lite-compare"})
+                               headers={"content-type": "application/json", "user-agent": "periscope-compare"})
     t = time.time()
     try:
         with urllib.request.urlopen(r, timeout=60) as f:

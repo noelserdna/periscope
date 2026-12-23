@@ -1,23 +1,23 @@
 #!/bin/bash
-# Full Stokenet node (official image radixdlt/babylon-node:v1.4.0.0, unchanged) for gateway-lite.
+# Full Stokenet node (official image radixdlt/babylon-node:v1.4.0.0, unchanged) for periscope.
 # Core API (3333), System API (3334), Prometheus (3335) and Engine State API (3336) are bound to localhost only.
 # P2P is outbound only (no inbound port published): enough to sync and to forward transactions to the mempool.
 #
 # Environment (all optional):
-#   NODE_DIR        node directory with key/, genesis/genesis.bin and node.env  (default ~/.gateway-lite/stokenet-node;
+#   NODE_DIR        node directory with key/, genesis/genesis.bin and node.env  (default ~/.periscope/stokenet-node;
 #                   create it with deploy/prepare-node-dir.sh)
-#   NODE_CONTAINER  container name   (default gateway-lite-stokenet-node)
-#   LEDGER_VOLUME   Docker volume for the ledger database   (default gateway-lite-stokenet-ledger)
+#   NODE_CONTAINER  container name   (default periscope-stokenet-node)
+#   LEDGER_VOLUME   Docker volume for the ledger database   (default periscope-stokenet-ledger)
 #   NODE_MEMORY     container memory limit   (default 12g)
 #   NODE_HEAP       Java max heap option   (default -Xmx6g)
 #
 # WARNING: the keystore password lives in $NODE_DIR/node.env (600). Never print `docker logs` unfiltered: the image's
 # entrypoint prints its environment, password included. Filter it, e.g.
-#   docker logs --tail 200 gateway-lite-stokenet-node 2>&1 | grep -v -i password
+#   docker logs --tail 200 periscope-stokenet-node 2>&1 | grep -v -i password
 set -euo pipefail
-D=${NODE_DIR:-$HOME/.gateway-lite/stokenet-node}
-NAME=${NODE_CONTAINER:-gateway-lite-stokenet-node}
-VOLUME=${LEDGER_VOLUME:-gateway-lite-stokenet-ledger}
+D=${NODE_DIR:-$HOME/.periscope/stokenet-node}
+NAME=${NODE_CONTAINER:-periscope-stokenet-node}
+VOLUME=${LEDGER_VOLUME:-periscope-stokenet-ledger}
 # Seed nodes from the Stokenet operator instructions published after the 2026-08-29 network reset (the seeds in older
 # documentation no longer answer).
 SEEDS="radix://node_tdx_2_1q2237aq4h3h9xxghx4x4l5h3sg0awl058t247z7jhq5geahe00hax75wcds@193.200.238.146,radix://node_tdx_2_1qfhupcz3wlexlk3ghe7rq2dfe8ayyl8zzrdrzg8a7z0swckmwxzav4vklmd@193.200.238.147,radix://node_tdx_2_1qfaxgqj0nq355827uchzu8fszg24ttktw7khew4hhcsqgd03d7lauzk59jm@193.200.238.148"

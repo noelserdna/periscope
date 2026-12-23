@@ -1,6 +1,6 @@
-# gateway-lite design notes
+# Periscope design notes
 
-This document explains how `gateway-lite` builds a Gateway-compatible view of a few components from a single full
+This document explains how Periscope builds a Gateway-compatible view of a few components from a single full
 node, and why it makes the choices it makes. For usage, see the [README](../README.md).
 
 Source layout:
@@ -17,9 +17,9 @@ Source layout:
 
 ## Goals and non-goals
 
-- **Goal:** a client written for the public Gateway works unchanged against `gateway-lite` for the endpoints it
+- **Goal:** a client written for the public Gateway works unchanged against Periscope for the endpoints it
   covers, with byte-for-byte equal data where it matters (transaction fields, receipt status, events).
-- **Goal:** no answer that is silently wrong. A request `gateway-lite` cannot answer exactly is refused with 400.
+- **Goal:** no answer that is silently wrong. A request Periscope cannot answer exactly is refused with 400.
 - **Non-goal:** indexing the whole ledger, historical state queries, or replacing the full Gateway.
 
 ## Data source: a full node
@@ -31,7 +31,7 @@ syncs and forwards transactions without an open inbound port.
 Database profile (`deploy/run-node.sh`):
 
 - local transaction execution index **on**: the Core API's `/stream/transactions` requires it;
-- account change index **off**, previous substate values **off**, historical substate values **off**: `gateway-lite`
+- account change index **off**, previous substate values **off**, historical substate values **off**: Periscope
   never reads historical state.
 
 Stokenet was reset on 2026-08-29 with a new genesis that v1.4.0.0 already carries. The seed nodes in older
@@ -63,17 +63,17 @@ The indexer (`index.rs`) runs in its own thread:
 ### Global emitters
 
 The Gateway's `event_global_emitters_filter` matches the **global** entity behind each event. Events emitted by an
-internal entity (a vault or a key-value store owned by a component) belong to its root global entity. `gateway-lite`
+internal entity (a vault or a key-value store owned by a component) belong to its root global entity. Periscope
 resolves it with `/engine-state/entity/info` (`info.ancestry.root_entity_address`) and caches the answer, since
 ancestry never changes. Function events (emitted by a blueprint function, not by an object) belong to the package.
 
-The Gateway applies the filter as an **AND**: every listed emitter must appear in the transaction. `gateway-lite` does
+The Gateway applies the filter as an **AND**: every listed emitter must appear in the transaction. Periscope does
 the same (`filter.is_subset(&item.emitters)`).
 
 ### Events and SBOR schemas
 
 The Core API returns events as SBOR without schema: no type or field names. The Gateway returns them as programmatic
-JSON annotated by their schema. `gateway-lite` reproduces that:
+JSON annotated by their schema. Periscope reproduces that:
 
 - for a `SchemaLocal` type, it fetches the schema from `/engine-state/entity/schema/entry` by entity and schema hash
   (cached), decodes it as `VersionedScryptoSchema`, and serialises the event payload with
@@ -97,7 +97,7 @@ dropped and read again from the node, and duplicates are skipped.
 
 If `config.json` now lists a component that the index was not built with, or a lower `start_state_version`, the
 stored index cannot be complete for it: serving it would return an empty list that looks correct. In that case
-`gateway-lite` renames `index.jsonl` and `cursor.json` to `*.before-<ms>` and reads the stream again from the start.
+Periscope renames `index.jsonl` and `cursor.json` to `*.before-<ms>` and reads the stream again from the start.
 Removing a component does not trigger a rebuild (the index is a superset).
 
 The first read starts 2,000 versions before `start_state_version` so that the epoch and round are known when the first
@@ -105,8 +105,8 @@ candidate transaction arrives.
 
 ## HTTP API
 
-`main.rs` runs 8 worker threads over one `tiny_http` server. Only `POST` is accepted (plus `GET /lite/health`); empty
-bodies count as `{}`. Requests that fail or take more than 2 s are logged to `requests.jsonl`.
+`main.rs` runs 8 worker threads over one `tiny_http` server. Only `POST` is accepted (plus `GET /periscope/health` and its
+alias `GET /lite/health`); empty bodies count as `{}`. Requests that fail or take more than 2 s are logged to `requests.jsonl`.
 
 - `/stream/transactions` is served from the in-memory index. Unknown top-level keys, unsupported `kind_filter`,
   opt-ins other than `receipt_events`, an empty or missing `event_global_emitters_filter`, or a component outside the
@@ -125,7 +125,7 @@ bodies count as `{}`. Requests that fail or take more than 2 s are logged to `re
 
 ## Cross-check
 
-When `public_gateway` is set, a second thread (`check.rs`) compares `gateway-lite` with the public Gateway every
+When `public_gateway` is set, a second thread (`check.rs`) compares Periscope with the public Gateway every
 `check_interval_secs`:
 
 1. It takes the common tip (the lower of the public Gateway's and the indexed tip).
@@ -134,14 +134,16 @@ When `public_gateway` is set, a second thread (`check.rs`) compares `gateway-lit
 3. It compares item by item: presence on both sides, the nine transaction fields listed above, `receipt.status`, and
    the full `receipt.events` array (reporting the first differing event).
 4. Each round goes to `check.jsonl`; differences are also printed to stderr, and the totals are exposed in
-   `/lite/health` under `check` (`items_compared_lite`, `items_compared_public`, `differences`, `checked_up_to`).
+   `/periscope/health` under `check` (`items_compared_lite`, `items_compared_public`, `differences`, `checked_up_to`).
 
 ## Latency probe
 
 Every 0.5 s, transactions indexed in the last two minutes that the public Gateway has not shown yet are looked up
 there, and each result goes to `latency.jsonl`: confirmation time (proposer round timestamp), `lite_ms` (indexed here
 minus confirmed) and `public_ms_upper` (first seen there minus confirmed; an upper bound because of the polling
-interval). After 3 minutes a transaction is recorded as "not seen".
+interval). After 3 minutes a transaction is recorded as "not seen". Field names such as `lite_ms`, `items_compared_lite`
+and the `lite` side of a difference come from the project's earlier name, `gateway-lite`, and are kept so that existing
+logs and scripts still parse.
 
 - Because the Gateway's emitter filter is an AND, the probe sends **one query per component**. A single query with
   several components would only return transactions that touch all of them, and the others would wrongly count as
@@ -159,7 +161,7 @@ The cross-check found these differences with the public Gateway during developme
 2. **Epoch after an epoch change.** After the round update that closes an epoch, the Gateway keeps the old epoch and
    round for the following transactions until the next `RoundUpdate`; `next_epoch` is not applied early.
 3. **`element_name`.** `sbor` 1.4.0 adds `element_name` to arrays of named types in programmatic JSON; the Gateway
-   does not. `gateway-lite` removes it at any depth (`decode::gateway_style`).
+   does not. Periscope removes it at any depth (`decode::gateway_style`).
 
 Another bug, in the latency probe, was found later in review: it used to send one query with all pending components,
 which, with AND semantics, made most transactions look unseen. It now queries per component (see above).
@@ -177,7 +179,7 @@ not by the 150 ms polling interval.
 
 ## Trust model
 
-`gateway-lite` serves whatever the node says. There are no inclusion proofs of events or state, and Radix has no light
+Periscope serves whatever the node says. There are no inclusion proofs of events or state, and Radix has no light
 client today: that would need the node to serve Merkle proofs. A watcher that checks another party's node should
-therefore run against a different full node (its own `gateway-lite` instance, or a third party), not the one it
+therefore run against a different full node (its own Periscope instance, or a third party), not the one it
 watches.

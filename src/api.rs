@@ -1,4 +1,4 @@
-//! The Gateway API subset gateway-lite serves, with Gateway-compatible requests and responses. Anything outside it
+//! The Gateway API subset periscope serves, with Gateway-compatible requests and responses. Anything outside it
 //! (an unsupported filter, opt-in or component) is refused with 400 rather than answered with an empty list.
 use crate::core::{Node, NETWORK};
 use crate::decode::{base_item, status_of, Decoder};
@@ -38,8 +38,8 @@ impl Api {
             "/transaction/status" => self.status(body),
             "/transaction/committed-details" => self.committed_details(body),
             "/state/entity/details" => self.entity_details(body),
-            "/lite/health" => self.health(),
-            _ => (404, json!({"message": format!("{path} is not part of gateway-lite's Gateway API subset"), "code": 404})),
+            "/periscope/health" | "/lite/health" => self.health(),
+            _ => (404, json!({"message": format!("{path} is not part of periscope's Gateway API subset"), "code": 404})),
         }
     }
 
@@ -48,7 +48,7 @@ impl Api {
     }
 
     fn gateway_status(&self) -> Reply {
-        (200, json!({"ledger_state": self.ledger(), "release_info": {"release_version": concat!("gateway-lite ", env!("CARGO_PKG_VERSION")),
+        (200, json!({"ledger_state": self.ledger(), "release_info": {"release_version": concat!("periscope ", env!("CARGO_PKG_VERSION")),
             "open_api_schema_version": "subset", "image_tag": "none"}}))
     }
 
@@ -62,22 +62,22 @@ impl Api {
     fn stream(&self, b: &Value) -> Reply {
         if let Some(o) = b.as_object() {
             if let Some(k) = o.keys().find(|k| !STREAM_KEYS.contains(&k.as_str())) {
-                return bad(format!("gateway-lite: filter {k} is not supported"));
+                return bad(format!("periscope: filter {k} is not supported"));
             }
         }
         let Some(filter) = b["event_global_emitters_filter"].as_array() else {
-            return bad("gateway-lite: event_global_emitters_filter is required (only the configured components are indexed)");
+            return bad("periscope: event_global_emitters_filter is required (only the configured components are indexed)");
         };
         let filter: BTreeSet<String> = filter.iter().filter_map(|x| x.as_str().map(String::from)).collect();
         if filter.is_empty() {
-            return bad("gateway-lite: empty event_global_emitters_filter");
+            return bad("periscope: empty event_global_emitters_filter");
         }
         if let Some(a) = filter.iter().find(|a| !self.components.contains(*a)) {
-            return bad(format!("gateway-lite: {a} is not an indexed component"));
+            return bad(format!("periscope: {a} is not an indexed component"));
         }
         match b["kind_filter"].as_str() {
             None | Some("User") | Some("All") => {}
-            Some(k) => return bad(format!("gateway-lite: kind_filter {k} is not supported")),
+            Some(k) => return bad(format!("periscope: kind_filter {k} is not supported")),
         }
         let asc = match b["order"].as_str() {
             Some("Asc") => true,
@@ -88,17 +88,17 @@ impl Api {
         let events = b["opt_ins"]["receipt_events"].as_bool() == Some(true);
         if let Some(o) = b["opt_ins"].as_object() {
             if let Some((k, _)) = o.iter().find(|(k, v)| k.as_str() != "receipt_events" && v.as_bool() == Some(true)) {
-                return bad(format!("gateway-lite: opt-in {k} is not supported"));
+                return bad(format!("periscope: opt-in {k} is not supported"));
             }
         }
         let ix = self.index.read().unwrap();
         if !ix.started {
-            return internal("gateway-lite: still catching up to the configured start state version");
+            return internal("periscope: still catching up to the configured start state version");
         }
         let tip = ix.ledger.state_version;
         let at = b["at_ledger_state"]["state_version"].as_u64().unwrap_or(tip);
         if at > tip {
-            return bad(format!("gateway-lite: at_ledger_state {at} is ahead of the indexed tip {tip}"));
+            return bad(format!("periscope: at_ledger_state {at} is ahead of the indexed tip {tip}"));
         }
         let ledger = if at == tip { ix.ledger.json() } else { json!({"network": NETWORK, "state_version": at}) };
         // cursor = the next state version to return (inclusive), in the stream's direction
@@ -220,7 +220,7 @@ impl Api {
             rc.insert("fee_summary".into(), r["fee_summary"].clone());
         }
         if o["receipt_state_changes"] == true {
-            // only new_global_entities (the Gateway also lists substate changes, which gateway-lite does not map)
+            // only new_global_entities (the Gateway also lists substate changes, which periscope does not map)
             rc.insert("state_updates".into(), json!({"new_global_entities": r["state_updates"]["new_global_entities"]}));
         }
         if o["receipt_output"] == true && r.get("output").is_some() {
@@ -244,7 +244,7 @@ impl Api {
         let Some(addrs) = b["addresses"].as_array() else { return bad("addresses is required") };
         if let Some(a) = b["aggregation_level"].as_str() {
             if a != "Global" {
-                return bad("gateway-lite: only aggregation_level Global");
+                return bad("periscope: only aggregation_level Global");
             }
         }
         let keys: Vec<String> = b["opt_ins"]["explicit_metadata"].as_array().into_iter().flatten().filter_map(|x| x.as_str().map(String::from)).collect();
@@ -317,7 +317,7 @@ impl Api {
             codes.push(json!({"vm_type": vm, "code_hash_hex": hash, "code_hex": code}));
         }
         if it["continuation_token"].is_string() {
-            return Err("gateway-lite: package with more codes than one page".into());
+            return Err("periscope: package with more codes than one page".into());
         }
         let mut d = json!({"type": "Package", "codes": {"total_count": codes.len(), "items": codes.clone()}});
         if let Some(c) = codes.first() {

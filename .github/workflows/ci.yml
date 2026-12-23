@@ -9,7 +9,8 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  build:
+  periscope:
+    name: periscope (build and test)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -22,3 +23,5 @@ jobs:
         run: cargo build --locked
       - name: Test
         run: cargo test --locked
+      - name: Binary is named periscope
+        run: test -x target/debug/periscope

@@ -1,4 +1,4 @@
-//! gateway-lite: a light Radix Gateway over the Core API of your own full node (babylon-node, e.g. in Docker).
+//! periscope: a light Radix Gateway over the Core API of your own full node (babylon-node, e.g. in Docker).
 //!
 //! It reads every committed transaction from the node's Core API stream, keeps only those whose events come from the
 //! configured components (or from entities they own), with the events annotated by their schema in the Gateway's
@@ -6,12 +6,12 @@
 //! Gateway only needs its base URL changed to `http://127.0.0.1:<port>`. It also compares its data with the public
 //! Gateway.
 //!
-//!   gateway-lite [config.json]        (default: ./config.json; see config.example.json)
+//!   periscope [config.json]        (default: ./config.json; see config.example.json)
 //!
 //! Endpoints: POST /status/gateway-status, /status/network-configuration, /stream/transactions (filtered by the
 //! configured components), /transaction/submit, /transaction/status, /transaction/committed-details,
 //! /state/entity/details (fungible balances of accounts, explicit metadata, component and package details),
-//! GET/POST /lite/health. See README.md and docs/design.md.
+//! GET/POST /periscope/health (alias: /lite/health). See README.md and docs/design.md.
 mod api;
 mod check;
 mod core;
@@ -29,8 +29,8 @@ fn main() {
     let text = match std::fs::read_to_string(&cfg_path) {
         Ok(t) => t,
         Err(e) => {
-            eprintln!("gateway-lite: cannot read the configuration file {cfg_path}: {e}\n\n\
-                Usage: gateway-lite [path/to/config.json]   (default: ./config.json)\n\n\
+            eprintln!("periscope: cannot read the configuration file {cfg_path}: {e}\n\n\
+                Usage: periscope [path/to/config.json]   (default: ./config.json)\n\n\
                 Create it from the template and list the components you want indexed:\n\n\
                 \x20   cp config.example.json config.json\n\n\
                 Required keys: start_state_version and components. The template explains every key, and so does\n\
@@ -39,7 +39,7 @@ fn main() {
         }
     };
     let cfg: Value = serde_json::from_str(&text).unwrap_or_else(|e| {
-        eprintln!("gateway-lite: {cfg_path} is not valid JSON: {e}");
+        eprintln!("periscope: {cfg_path} is not valid JSON: {e}");
         std::process::exit(2);
     });
     let base = PathBuf::from(&cfg_path).parent().unwrap().to_path_buf();
@@ -69,7 +69,7 @@ fn main() {
     }
     let api = Arc::new(api::Api { node, decoder, index, components: components.clone(), stats });
     let server = Arc::new(tiny_http::Server::http(&listen).unwrap_or_else(|e| panic!("listen {listen}: {e}")));
-    eprintln!("gateway-lite on http://{listen}, {} components, from state version {start}, data in {}", components.len(), dir.display());
+    eprintln!("periscope on http://{listen}, {} components, from state version {start}, data in {}", components.len(), dir.display());
     let workers: Vec<_> = (0..8).map(|_| {
         let (server, api, dir) = (server.clone(), api.clone(), dir.clone());
         std::thread::spawn(move || loop {
@@ -77,7 +77,7 @@ fn main() {
             let t0 = Instant::now();
             let path = rq.url().split('?').next().unwrap_or("").to_string();
             let mut s = String::new();
-            let (code, out) = if rq.method() != &tiny_http::Method::Post && path != "/lite/health" {
+            let (code, out) = if rq.method() != &tiny_http::Method::Post && path != "/lite/health" && path != "/periscope/health" {
                 (405, json!({"message": "POST only"}))
             } else if rq.as_reader().read_to_string(&mut s).is_err() {
                 (400, json!({"message": "bad body"}))

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Prepares the node directory used by run-node.sh (default ~/.gateway-lite/stokenet-node, override with NODE_DIR):
+# Prepares the node directory used by run-node.sh (default ~/.periscope/stokenet-node, override with NODE_DIR):
 #
 #   $NODE_DIR/            700
 #   $NODE_DIR/key/        700  the node creates its key here (node.ks) on first start
@@ -8,7 +8,7 @@
 #
 # Safe to run again: it never overwrites an existing node.env or key.
 set -euo pipefail
-D=${NODE_DIR:-$HOME/.gateway-lite/stokenet-node}
+D=${NODE_DIR:-$HOME/.periscope/stokenet-node}
 mkdir -p "$D/key" "$D/genesis"
 chmod 700 "$D" "$D/key"
 if [ ! -f "$D/node.env" ]; then

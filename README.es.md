@@ -1,17 +1,30 @@
-# gateway-lite
+<p align="center">
+  <img src="assets/banner.svg" alt="Periscope — See the ledger through your own node." width="100%">
+</p>
 
-**Un Gateway ligero de Radix que se ejecuta junto a tu propio nodo completo.** Sirve un subconjunto de la
-[Gateway API de Radix](https://github.com/radixdlt/babylon-gateway) a partir de la Core API de tu nodo, e indexa solo
-los componentes que configuras.
+<p align="center">
+  <img alt="Licencia: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-0F4C45">
+  <img alt="Rust 1.92" src="https://img.shields.io/badge/rust-1.92-D4A537">
+  <img alt="Red: Stokenet" src="https://img.shields.io/badge/network-Stokenet-3FA48F">
+</p>
 
-[English](README.md) · [Notas de diseño (en inglés)](docs/design.md) · Licencia: Apache-2.0
+<p align="center">
+  <b>Mira el ledger a través de tu propio nodo.</b><br>
+  <a href="README.md">English</a> · <a href="docs/design.md">Notas de diseño (en inglés)</a> · <a href="#nombre">Por qué «Periscope»</a>
+</p>
 
 ---
 
+Casi todos los bots, vigilantes y backends de dApps de Radix miran el ledger por la misma ventana: un único Gateway
+público. Cuando esa ventana se empaña, va lenta o se cierra, se quedan ciegos todos a la vez, y un vigilante que
+comprueba el trabajo de otro acaba leyendo la verdad de una fuente que no controla. **Periscope** te da tu propia
+línea de visión. Es un Gateway ligero de Radix que se ejecuta junto a tu nodo completo, sirve un subconjunto de la
+[Gateway API de Radix](https://github.com/radixdlt/babylon-gateway) a partir de la Core API del nodo e indexa solo los
+componentes que te interesan. Tu cliente cambia la URL base y nada más.
+
 ## Qué es
 
-`gateway-lite` es un único binario en Rust, sin base de datos, que funciona encima de un nodo completo de Radix
-(`babylon-node`):
+Un único binario en Rust, sin base de datos, que funciona encima de un nodo completo de Radix (`babylon-node`):
 
 - lee todas las transacciones confirmadas del stream de la **Core API** del nodo;
 - se queda solo con las transacciones cuyos eventos emiten **tus componentes** (o entidades suyas, como sus bóvedas) y
@@ -19,7 +32,7 @@ los componentes que configuras.
 - responde a los endpoints de la Gateway API que necesita un bot o el backend de una dApp, con las mismas peticiones y
   respuestas, de modo que a un cliente existente le basta con cambiar la URL base.
 
-No sustituye al Gateway completo: cubre un subconjunto elegido a propósito y rechaza todo lo demás.
+No sustituye al Gateway completo. Cubre un subconjunto elegido a propósito y rechaza todo lo demás, y lo dice.
 
 ## Por qué
 
@@ -27,20 +40,20 @@ No sustituye al Gateway completo: cubre un subconjunto elegido a propósito y re
   financiación y su continuidad no están garantizadas, y cuando va lento o se cae, se paran con él todos los clientes
   que dependen de él.
 - **Fuentes independientes.** Un vigilante, un árbitro o un bot que comprueba lo que hace otro necesita una fuente de
-  verdad distinta de la que vigila. Tu propio nodo más `gateway-lite` te la da.
+  verdad distinta de la que vigila. Tu propio nodo más Periscope te la da.
 - **Latencia y control.** El índice vive junto a tu nodo; tú decides qué se indexa, cuánto se guarda y cuándo se
   actualiza.
 
 No hemos encontrado ningún Gateway ligero publicado para Radix. El Gateway oficial indexa el ledger entero
-(PostgreSQL y varios servicios), demasiado para quien solo sigue unos pocos componentes.
+(PostgreSQL y varios servicios): mucho barco que mantener a flote para quien solo sigue unos pocos componentes.
 
 ## Para qué sirve
 
 Para bots, vigilantes, oráculos, *keepers* y backends de dApps que siguen **unos pocos componentes** y necesitan leer
 sus eventos, enviar transacciones y consultar su estado sin depender de un servicio de terceros.
 
-`gateway-lite` nació como fuente de datos de un nodo de inferencia fuera de la cadena y de su vigilante, en un proyecto
-de investigación en Stokenet, y después se hizo genérico.
+Periscope nació como fuente de datos de un nodo de inferencia fuera de la cadena y de su vigilante, en un proyecto de
+investigación en Stokenet, y después se hizo genérico.
 
 ## Cómo funciona
 
@@ -50,7 +63,7 @@ flowchart LR
         core["Core API :3333<br/>/stream/transactions<br/>/transaction/*, /lts/*"]
         engine["Engine State API :3336<br/>esquemas, info de entidades,<br/>metadatos, código de paquetes"]
     end
-    subgraph gwl["gateway-lite"]
+    subgraph psc["Periscope"]
         idx["Indexador<br/>filtro por emisor global,<br/>SBOR → JSON del Gateway"]
         store[("index.jsonl<br/>cursor.json")]
         api["API HTTP :5208<br/>subconjunto de la Gateway API"]
@@ -83,28 +96,29 @@ flowchart LR
    los metadatos, traducidos al formato del Gateway.
 5. El **comprobador cruzado**, opcional, compara cada minuto y componente a componente su stream con el del Gateway
    público (campos de la transacción y eventos completos), y una **sonda de latencia** anota cuándo tuvo cada fuente
-   cada transacción.
+   cada transacción. Es la segunda marcación sobre el mismo blanco: así Periscope se mantiene honesto.
 
 Más detalle en [docs/design.md](docs/design.md).
 
 ## Resultados
 
-Medido en Stokenet con `babylon-node` v1.4.0.0 en un portátil (i7-7700HQ, 8 hilos, 23 GB de RAM, WSL2 y Docker).
+Medido en Stokenet con `babylon-node` v1.4.0.0 en un portátil (i7-7700HQ, 8 hilos, 23 GB de RAM, WSL2 y Docker). Las
+pruebas se hicieron con el nombre anterior del proyecto, `gateway-lite`; el comportamiento es el mismo.
 
 | Prueba | Resultado |
 |---|---|
 | Comprobación cruzada continua con el Gateway público (12 componentes de terceros y el faucet, versiones de estado 1 a 3.488.438) | **2.657 transacciones comparadas, 0 diferencias** (campos de la transacción, estado del recibo y eventos completos) |
 | Lectura del stream como lo hace un cliente (Asc, 100 por página, cursor y `at_ledger_state`) | 2.642 transacciones y 4.489 eventos de los componentes, **idénticos**, con el mismo número de páginas |
 | `committed-details` y `transaction/status` de 48 transacciones al azar | **48/48 iguales**: campos, `fee_summary`, eventos, `output` (hex), `new_global_entities`, `error_message`, `status` e `intent_status` |
-| Tiempo de lectura del stream de 13 componentes | **1,9 s** con gateway-lite frente a **16,2 s** con el Gateway público (por página: 10-150 ms frente a 150-700 ms) |
-| RAM de gateway-lite | **2 MB** en espera; unos **400 MB** (320-440 MB) con 2.450 transacciones de 13 componentes en memoria |
+| Tiempo de lectura del stream de 13 componentes | **1,9 s** con Periscope frente a **16,2 s** con el Gateway público (por página: 10-150 ms frente a 150-700 ms) |
+| RAM de Periscope | **2 MB** en espera; unos **400 MB** (320-440 MB) con 2.450 transacciones de 13 componentes en memoria |
 | Puesta al día del indexador | ~4.000 tx/s con la máquina libre; siempre muy por delante del nodo |
-| De punta a punta | Única fuente de datos de un nodo de inferencia fuera de la cadena y de su vigilante en Stokenet: 3 peticiones en vivo enviadas, respondidas y verificadas a través de gateway-lite, y el informe del nodo idéntico al obtenido con el Gateway público (14/14 peticiones) |
+| De punta a punta | Única fuente de datos de un nodo de inferencia fuera de la cadena y de su vigilante en Stokenet: 3 peticiones en vivo enviadas, respondidas y verificadas a través de Periscope, y el informe del nodo idéntico al obtenido con el Gateway público (14/14 peticiones) |
 
-La comparación de 1,9 s frente a 16,2 s es **localhost frente a un servicio remoto**: mide sobre todo la latencia de
-red, no una implementación más rápida. En la punta del ledger, donde primero tiene que confirmar el propio nodo, la
-ventaja medida fue de unos 0,5 s (mediana de 2,8 s frente a un máximo de 3,3 s desde la marca de tiempo de la ronda,
-con solo 9 muestras).
+Lee la comparación de 1,9 s frente a 16,2 s por lo que es: **localhost frente a un servicio remoto**. Mide sobre todo
+la latencia de red, no una implementación más rápida. En la punta del ledger, donde primero tiene que confirmar el
+propio nodo, la ventaja medida fue de unos 0,5 s (mediana de 2,8 s frente a un máximo de 3,3 s desde la marca de
+tiempo de la ronda, con solo 9 muestras).
 
 Diferencias encontradas por la comprobación cruzada durante el desarrollo, todas corregidas: la época de las
 transacciones de génesis, la época y la ronda que mantiene el Gateway tras la ronda que cierra una época, y un campo
@@ -124,7 +138,7 @@ Todos los endpoints del Gateway se llaman con un `POST` JSON, como en la Gateway
 | `POST /transaction/status` | Core API | el estado de la Core API traducido a `status` e `intent_status` del Gateway (`PermanentRejection` → `PermanentlyRejected`, `InMempool` → `Pending`, `NotSeen` → `Unknown`…) |
 | `POST /transaction/committed-details` | recibo de la Core API | cualquier transacción confirmada, no solo las indexadas; opt-ins `receipt_fee_summary`, `receipt_output`, `receipt_events` (con esquema) y `receipt_state_changes`, que **solo** da `new_global_entities` |
 | `POST /state/entity/details` | Core LTS y Engine State API | saldos fungibles de cuentas (`aggregation_level` `Global`), metadatos explícitos (valor `typed`) y `details` de componentes (paquete, blueprint) y de paquetes (hash del código, tipo de VM y código) |
-| `GET`/`POST /lite/health` | gateway-lite | punta indexada, punta del nodo, retraso, transacciones indexadas, componentes y contadores de la comprobación cruzada |
+| `GET`/`POST /periscope/health` | Periscope | punta indexada, punta del nodo, retraso, transacciones indexadas, componentes y contadores de la comprobación cruzada. `/lite/health` se mantiene como alias, con la misma respuesta |
 
 **Lo que queda fuera de este subconjunto devuelve 400 a propósito**: un filtro u opt-in no admitido, o un componente
 que no se indexa, se rechaza con un mensaje explícito en vez de devolver una lista vacía que parezca correcta. Las
@@ -138,13 +152,13 @@ Requisitos: Docker, Rust (1.92 o posterior), `openssl` y `sha256sum`, y sitio pa
 **1. Prepara el directorio del nodo** (clave, contraseña del almacén y génesis):
 
 ```bash
-./deploy/prepare-node-dir.sh          # crea ~/.gateway-lite/stokenet-node (cámbialo con NODE_DIR)
+./deploy/prepare-node-dir.sh          # crea ~/.periscope/stokenet-node (cámbialo con NODE_DIR)
 ```
 
 Crea `key/` (700), donde el nodo genera su propia clave al arrancar por primera vez, y `node.env` (600) con una
 `RADIX_NODE_KEYSTORE_PASSWORD` aleatoria que nunca se imprime. Después descarga el `genesis.bin` de Stokenet
 (669 bytes) como indican las instrucciones para operadores de Stokenet publicadas tras el reinicio de la red del
-29-08-2026, ponlo en `~/.gateway-lite/stokenet-node/genesis/` y vuelve a ejecutar el script: comprueba el SHA-256
+29-08-2026, ponlo en `~/.periscope/stokenet-node/genesis/` y vuelve a ejecutar el script: comprueba el SHA-256
 (`0006347310c9d155fe4d625f1317e86e43bd3a550d2be2b656a2968163f95108`).
 
 **2. Arranca el nodo completo** y espera a que sincronice (horas, ver más abajo):
@@ -157,7 +171,7 @@ curl -s -X POST localhost:3333/core/status/network-status \
 
 > **No imprimas nunca los `docker logs` del nodo sin filtrar**: el entrypoint de la imagen escribe su entorno, con la
 > contraseña del almacén. Usa, por ejemplo,
-> `docker logs --tail 200 gateway-lite-stokenet-node 2>&1 | grep -v -i password`.
+> `docker logs --tail 200 periscope-stokenet-node 2>&1 | grep -v -i password`.
 
 **3. Compila:**
 
@@ -176,14 +190,14 @@ $EDITOR config.json
 **5. Arráncalo** directamente o en un contenedor:
 
 ```bash
-./target/release/gateway-lite config.json      # en primer plano
-./deploy/run-gateway-lite.sh                   # o en segundo plano, en Docker (red del host)
+./target/release/periscope config.json      # en primer plano
+./deploy/run-periscope.sh                   # o en segundo plano, en Docker (red del host)
 ```
 
 **6. Compruébalo:**
 
 ```bash
-curl -s localhost:5208/lite/health
+curl -s localhost:5208/periscope/health
 # {"indexed_state_version":…,"node_state_version":…,"lag":0,"started":true,"check":{"differences":0,…},…}
 ```
 
@@ -221,12 +235,17 @@ inicial), `check.jsonl` (rondas y diferencias de la comprobación), `latency.jso
 Al reconstruir el índice, los `index.jsonl` y `cursor.json` anteriores se guardan como `*.before-<ms>`.
 
 Los scripts de despliegue leen estas variables de entorno: `NODE_DIR`, `NODE_CONTAINER`, `LEDGER_VOLUME`,
-`NODE_MEMORY`, `NODE_HEAP` (`run-node.sh`), `GW_CONTAINER` y `CONFIG` (`run-gateway-lite.sh`).
+`NODE_MEMORY`, `NODE_HEAP` (`run-node.sh`), `GW_CONTAINER` y `CONFIG` (`run-periscope.sh`).
+
+**¿Vienes de `gateway-lite`?** Los valores por defecto usan ahora el prefijo `periscope`: directorio del nodo
+`~/.periscope/stokenet-node`, contenedores `periscope-stokenet-node` y `periscope`, volumen del ledger
+`periscope-stokenet-ledger`. Para conservar un nodo ya sincronizado, apunta los scripts a los nombres antiguos con
+`NODE_DIR`, `NODE_CONTAINER`, `LEDGER_VOLUME` y `GW_CONTAINER`. El formato del directorio de datos, el fichero de
+configuración y la API no cambian.
 
 ## Requisitos del nodo completo
 
-`gateway-lite` es diminuto; lo caro es el nodo completo. Medido en Stokenet (`babylon-node` v1.4.0.0, diciembre de
-2026):
+Periscope es diminuto; lo caro es el nodo completo. Medido en Stokenet (`babylon-node` v1.4.0.0, diciembre de 2026):
 
 | | Medido |
 |---|---|
@@ -240,11 +259,11 @@ Los scripts de despliegue leen estas variables de entorno: `NODE_DIR`, `NODE_CON
 La sincronización usa **un solo hilo** (`SyncRunner` al 92-100 % de un núcleo): más núcleos no ayudan, solo un núcleo
 más rápido. El perfil del nodo de `run-node.sh` activa el índice de ejecución local de transacciones (lo exige el
 stream de la Core API) y desactiva el índice de cambios de cuenta y los valores históricos de substates, que
-`gateway-lite` no necesita.
+Periscope no necesita.
 
 ## Limitaciones
 
-- **Confías en tu propio nodo.** No hay pruebas de inclusión: `gateway-lite` sirve lo que dice tu nodo. Es un Gateway
+- **Confías en tu propio nodo.** No hay pruebas de inclusión: Periscope sirve lo que dice tu nodo. Es un Gateway
   propio, no un cliente ligero.
 - **Solo los componentes configurados.** Los streams de cualquier otra cosa se rechazan. Añadir un componente obliga a
   releer el stream desde `start_state_version` (se hace solo en el siguiente arranque).
@@ -264,6 +283,13 @@ stream de la Core API) y desactiva el índice de cambios de cuenta y los valores
 - **Mainnet**, después de rodarlo lo suficiente en Stokenet.
 - **Más endpoints y opt-ins**, según lo que necesiten de verdad los clientes (cambios de substates, más detalles de
   entidades).
+
+## Nombre
+
+Un periscopio deja ver la superficie sin salir del propio casco. Esa es toda la idea: miras el ledger a través de tu
+propio nodo, no por la ventana de otro. También es un instrumento estrecho a propósito: enseña aquello a lo que lo
+apuntas (tus componentes) y nada más, y no finge ver más de lo que ve. El proyecto se llamó primero `gateway-lite`;
+`/lite/health` sigue como alias para que las comprobaciones que ya existen sigan funcionando.
 
 ## Licencia
 

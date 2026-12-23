@@ -2,7 +2,7 @@
 //!
 //! - Every `check_interval_secs`: for each component, the public Gateway's stream (same filter, events) between the
 //!   last checked state version and our indexed tip, compared item by item with ours. Differences go to
-//!   `check.jsonl` and to the counters of `/lite/health`.
+//!   `check.jsonl` and to the counters of `/periscope/health`.
 //! - Every second: transactions indexed in the last minutes that the public Gateway has not shown yet are looked up
 //!   there, to compare when each source first had them (`latency.jsonl`: confirmed, indexed here, seen there).
 use crate::core::post;
@@ -27,7 +27,7 @@ pub struct Checker {
     pub stats: Arc<Mutex<Value>>,
 }
 
-/// Fields compared (the rest, like manifest_classes, are not produced by gateway-lite).
+/// Fields compared (the rest, like manifest_classes, are not produced by periscope).
 const FIELDS: &[&str] = &["state_version", "epoch", "round", "round_timestamp", "transaction_status", "fee_paid", "confirmed_at",
     "payload_hash", "intent_hash"];
 
@@ -65,7 +65,7 @@ impl Checker {
         let (a, b) = (by(ours), by(theirs));
         for (sv, x) in &a {
             let Some(y) = b.get(sv) else {
-                diffs.push(json!({"component": comp, "state_version": sv, "diff": "only in gateway-lite"}));
+                diffs.push(json!({"component": comp, "state_version": sv, "diff": "only in periscope"}));
                 continue;
             };
             for f in FIELDS {

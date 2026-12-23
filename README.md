@@ -1,16 +1,30 @@
-# gateway-lite
+<p align="center">
+  <img src="assets/banner.svg" alt="Periscope — See the ledger through your own node." width="100%">
+</p>
 
-**A light Radix Gateway you run next to your own full node.** It serves a subset of the
-[Radix Gateway API](https://github.com/radixdlt/babylon-gateway) from the Core API of your node, and indexes only the
-components you configure.
+<p align="center">
+  <img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-0F4C45">
+  <img alt="Rust 1.92" src="https://img.shields.io/badge/rust-1.92-D4A537">
+  <img alt="Network: Stokenet" src="https://img.shields.io/badge/network-Stokenet-3FA48F">
+</p>
 
-[Español](README.es.md) · [Design notes](docs/design.md) · License: Apache-2.0
+<p align="center">
+  <b>See the ledger through your own node.</b><br>
+  <a href="README.es.md">Español</a> · <a href="docs/design.md">Design notes</a> · <a href="#name">Why “Periscope”</a>
+</p>
 
 ---
 
+Almost every Radix bot, watcher and dApp backend looks at the ledger through the same window: one public Gateway. When
+that window fogs up, slows down or closes, they all go blind together, and a watcher that checks somebody else's work
+ends up reading the truth from a source it does not control. **Periscope** gives you your own line of sight. It is a
+light Radix Gateway that runs next to your own full node, serves a subset of the
+[Radix Gateway API](https://github.com/radixdlt/babylon-gateway) from the node's Core API, and indexes only the
+components you care about. Your client changes one base URL; nothing else.
+
 ## What it is
 
-`gateway-lite` is a single Rust binary, with no database, that sits on top of a Radix full node (`babylon-node`):
+A single Rust binary, with no database, that sits on top of a Radix full node (`babylon-node`):
 
 - it reads every committed transaction from the node's **Core API** stream;
 - it keeps only the transactions whose events were emitted by **your components** (or by entities they own, such as
@@ -19,26 +33,26 @@ components you configure.
 - it answers the Gateway API endpoints a typical bot or dApp backend needs, with the same request and response
   shapes, so that an existing client only has to change its base URL.
 
-It is not a replacement for the full Gateway: it covers a deliberate subset and refuses everything else.
+It is not a replacement for the full Gateway. It covers a deliberate subset and refuses everything else, out loud.
 
 ## Why
 
 - **No single point of failure.** Most Radix clients depend on one public Gateway. Its funding and continuity are not
   guaranteed, and when it is slow or down, every client that depends on it stops too.
 - **Independent sources.** A watcher, an arbiter or a bot that checks somebody else's behaviour needs a source of
-  truth that is not the one it is watching. Running your own node plus `gateway-lite` gives you that.
+  truth that is not the one it is watching. Your own node plus Periscope gives you that.
 - **Latency and control.** Your index lives next to your node; you choose what is indexed, how long it is kept and
   when it is upgraded.
 
 We have not found any published light Gateway for Radix. The official Gateway is a full indexer of the whole ledger
-(PostgreSQL plus several services), which is a lot to run if you only follow a handful of components.
+(PostgreSQL plus several services): a lot to keep afloat if all you follow is a handful of components.
 
 ## What it is for
 
 Bots, watchers, oracles, keepers and dApp backends that follow **a few components** and need to read their events,
 submit transactions and check their status, without depending on a third-party service.
 
-`gateway-lite` was born as the data source of an off-chain inference node and its watcher in a research project on
+Periscope was born as the data source of an off-chain inference node and its watcher in a research project on
 Stokenet, and was then made generic.
 
 ## How it works
@@ -49,7 +63,7 @@ flowchart LR
         core["Core API :3333<br/>/stream/transactions<br/>/transaction/*, /lts/*"]
         engine["Engine State API :3336<br/>schemas, entity info,<br/>metadata, package code"]
     end
-    subgraph gwl["gateway-lite"]
+    subgraph psc["Periscope"]
         idx["Indexer<br/>global-emitter filter,<br/>SBOR → Gateway JSON"]
         store[("index.jsonl<br/>cursor.json")]
         api["HTTP API :5208<br/>Gateway API subset"]
@@ -80,28 +94,29 @@ flowchart LR
    node, translated into Gateway format.
 5. The optional **cross-checker** compares, every minute and component by component, its stream with the public
    Gateway's (transaction fields and full events), and a **latency probe** records when each source first had each
-   transaction.
+   transaction. It is how Periscope keeps itself honest: a second bearing on the same target.
 
 More detail in [docs/design.md](docs/design.md).
 
 ## Results
 
 Measured on Stokenet with `babylon-node` v1.4.0.0 on a laptop (i7-7700HQ, 8 threads, 23 GB RAM, WSL2 and Docker).
+These runs were made under the project's earlier name, `gateway-lite`; the behaviour is the same.
 
 | Test | Result |
 |---|---|
 | Continuous cross-check with the public Gateway (12 third-party components plus the faucet, state versions 1 to 3,488,438) | **2,657 transactions compared, 0 differences** (transaction fields, receipt status and full events) |
 | Reading the stream as a client does (Asc, 100 per page, cursor plus `at_ledger_state`) | 2,642 transactions and 4,489 component events, **identical**, same number of pages |
 | `committed-details` plus `transaction/status`, 48 random transactions | **48/48 identical**: fields, `fee_summary`, events, `output` (hex), `new_global_entities`, `error_message`, `status` and `intent_status` |
-| Time to read the stream of 13 components | **1.9 s** with gateway-lite vs **16.2 s** with the public Gateway (per page: 10-150 ms vs 150-700 ms) |
-| RAM of gateway-lite | **2 MB** idle; about **400 MB** (320-440 MB) with 2,450 transactions of 13 components in memory |
+| Time to read the stream of 13 components | **1.9 s** with Periscope vs **16.2 s** with the public Gateway (per page: 10-150 ms vs 150-700 ms) |
+| RAM of Periscope | **2 MB** idle; about **400 MB** (320-440 MB) with 2,450 transactions of 13 components in memory |
 | Indexer catch-up | ~4,000 tx/s on an idle machine; always far ahead of the node |
-| End to end | Used as the only data source of an off-chain inference node and its watcher on Stokenet: 3 live requests submitted, answered and verified through gateway-lite, and the node's report identical to the one built from the public Gateway (14/14 requests) |
+| End to end | Used as the only data source of an off-chain inference node and its watcher on Stokenet: 3 live requests submitted, answered and verified through Periscope, and the node's report identical to the one built from the public Gateway (14/14 requests) |
 
-The 1.9 s vs 16.2 s comparison is **localhost against a remote service**: it mostly measures network latency, not a
-faster implementation. At the tip of the ledger, where the node itself has to confirm the transaction first, the
-measured advantage was about 0.5 s (median 2.8 s vs at most 3.3 s after the proposer's round timestamp, only 9
-samples).
+Read the 1.9 s vs 16.2 s comparison for what it is: **localhost against a remote service**. It mostly measures network
+latency, not a faster implementation. At the tip of the ledger, where the node itself has to confirm the transaction
+first, the measured advantage was about 0.5 s (median 2.8 s vs at most 3.3 s after the proposer's round timestamp, only
+9 samples).
 
 Differences found by the cross-check during development, all fixed: the epoch of genesis transactions, the epoch and
 round kept by the Gateway after an epoch-closing round, and an `element_name` field that `sbor` 1.4.0 adds to arrays of
@@ -120,7 +135,7 @@ All Gateway endpoints take a JSON `POST`, as in the Gateway API.
 | `POST /transaction/status` | Core API | the Core API intent status translated into the Gateway's `status` and `intent_status` (`PermanentRejection` → `PermanentlyRejected`, `InMempool` → `Pending`, `NotSeen` → `Unknown`…) |
 | `POST /transaction/committed-details` | Core API receipt | any committed transaction, not only indexed ones; opt-ins `receipt_fee_summary`, `receipt_output`, `receipt_events` (decoded with schema) and `receipt_state_changes`, which returns **only** `new_global_entities` |
 | `POST /state/entity/details` | Core LTS and Engine State API | fungible balances of accounts (`aggregation_level` `Global`), explicit metadata (`typed` value), and `details` of components (package, blueprint) and packages (code hash, VM type and code) |
-| `GET`/`POST /lite/health` | gateway-lite | indexed tip, node tip, lag, number of indexed transactions, components and cross-check counters |
+| `GET`/`POST /periscope/health` | Periscope | indexed tip, node tip, lag, number of indexed transactions, components and cross-check counters. `/lite/health` is kept as an alias with the same response |
 
 **Anything outside this subset returns 400 on purpose**: an unsupported filter or opt-in, or a component that is not
 indexed, is refused with an explicit message instead of being answered with an empty list that looks correct. Unknown
@@ -134,13 +149,13 @@ Requirements: Docker, a Rust toolchain (1.92 or newer), `openssl` and `sha256sum
 **1. Prepare the node directory** (key, keystore password and genesis):
 
 ```bash
-./deploy/prepare-node-dir.sh          # creates ~/.gateway-lite/stokenet-node (override with NODE_DIR)
+./deploy/prepare-node-dir.sh          # creates ~/.periscope/stokenet-node (override with NODE_DIR)
 ```
 
 This creates `key/` (700), where the node generates its own key on first start, and `node.env` (600) with a random
 `RADIX_NODE_KEYSTORE_PASSWORD`, which is never printed. Then download the Stokenet `genesis.bin` (669 bytes) as
 described in the Stokenet operator instructions published after the 2026-08-29 network reset, put it in
-`~/.gateway-lite/stokenet-node/genesis/`, and run the script again: it checks the SHA-256
+`~/.periscope/stokenet-node/genesis/`, and run the script again: it checks the SHA-256
 (`0006347310c9d155fe4d625f1317e86e43bd3a550d2be2b656a2968163f95108`).
 
 **2. Start the full node** and wait for it to sync (hours, see below):
@@ -152,7 +167,7 @@ curl -s -X POST localhost:3333/core/status/network-status \
 ```
 
 > **Never print `docker logs` of the node unfiltered**: the image's entrypoint writes its environment, keystore
-> password included. Use for example `docker logs --tail 200 gateway-lite-stokenet-node 2>&1 | grep -v -i password`.
+> password included. Use for example `docker logs --tail 200 periscope-stokenet-node 2>&1 | grep -v -i password`.
 
 **3. Build:**
 
@@ -171,14 +186,14 @@ $EDITOR config.json
 **5. Run** it directly or in a container:
 
 ```bash
-./target/release/gateway-lite config.json      # foreground
-./deploy/run-gateway-lite.sh                   # or detached, in Docker (host network)
+./target/release/periscope config.json      # foreground
+./deploy/run-periscope.sh                   # or detached, in Docker (host network)
 ```
 
 **6. Check it:**
 
 ```bash
-curl -s localhost:5208/lite/health
+curl -s localhost:5208/periscope/health
 # {"indexed_state_version":…,"node_state_version":…,"lag":0,"started":true,"check":{"differences":0,…},…}
 ```
 
@@ -216,11 +231,16 @@ and errors) and `requests.jsonl` (requests that failed or took more than 2 s). W
 `index.jsonl` and `cursor.json` are kept as `*.before-<ms>`.
 
 Deployment scripts read these environment variables: `NODE_DIR`, `NODE_CONTAINER`, `LEDGER_VOLUME`, `NODE_MEMORY`,
-`NODE_HEAP` (`run-node.sh`), `GW_CONTAINER` and `CONFIG` (`run-gateway-lite.sh`).
+`NODE_HEAP` (`run-node.sh`), `GW_CONTAINER` and `CONFIG` (`run-periscope.sh`).
+
+**Coming from `gateway-lite`?** The defaults now use the `periscope` prefix: node directory `~/.periscope/stokenet-node`,
+containers `periscope-stokenet-node` and `periscope`, ledger volume `periscope-stokenet-ledger`. To keep an existing,
+already synced node, point the scripts at the old names with `NODE_DIR`, `NODE_CONTAINER`, `LEDGER_VOLUME` and
+`GW_CONTAINER`. The data directory format, the configuration file and the API are unchanged.
 
 ## Full node requirements
 
-`gateway-lite` itself is tiny; the full node is the expensive part. Measured on Stokenet (`babylon-node` v1.4.0.0,
+Periscope itself is tiny; the full node is the expensive part. Measured on Stokenet (`babylon-node` v1.4.0.0,
 December 2026):
 
 | | Measured |
@@ -234,11 +254,11 @@ December 2026):
 
 Sync runs on **a single thread** (`SyncRunner` at 92-100 % of one core): more cores do not help, only a faster core
 does. The node profile used by `run-node.sh` enables the local transaction execution index (required by the Core API
-stream) and disables the account change index and historical substate values, which `gateway-lite` does not need.
+stream) and disables the account change index and historical substate values, which Periscope does not need.
 
 ## Limitations
 
-- **You trust your own node.** There are no inclusion proofs: `gateway-lite` serves what your node says. This is a
+- **You trust your own node.** There are no inclusion proofs: Periscope serves what your node says. This is a
   self-hosted Gateway, not a light client.
 - **Only the configured components.** Streams for anything else are refused. Adding a component means reading the
   stream again from `start_state_version` (done automatically on the next start).
@@ -257,6 +277,13 @@ stream) and disables the account change index and historical substate values, wh
   not have to be trusted. This needs the node to serve those proofs, which it does not do today.
 - **Mainnet** support, after enough time on Stokenet.
 - **More endpoints and opt-ins**, driven by what clients actually need (substate changes, more entity details).
+
+## Name
+
+A periscope lets you see the surface without leaving your own hull. That is the whole idea here: you look at the
+ledger through your own node, not through somebody else's window. It is also a narrow instrument on purpose. It shows
+what you point it at (your components) and nothing else, and it does not pretend to see more than it does. The
+project was first called `gateway-lite`; `/lite/health` stays as an alias so that existing checks keep working.
 
 ## License
 
