@@ -1,13 +1,10 @@
 #!/usr/bin/env python3
-"""Compatibility check: reads a component's stream the way a typical client does (from a state version, Asc, 100 per
-page, receipt events, cursor + at_ledger_state), from periscope and from the public Gateway, up to a common state
-version, and compares what the client would get: state version, intent hash, confirmed_at and the component's own
-events (name + data). Also compares committed-details and transaction/status for a random sample of the
-transactions.
+"""Reads a component's stream as a watcher does (from a state version, Asc, 100 per page, receipt events,
+cursor + at_ledger_state), from periscope and from the public Gateway, up to a common state version, and compares
+what a client would get: state version, intent hash, confirmed_at and the component's own events (name + data).
+Also compares committed-details and transaction/status for a sample of the transactions.
 
   compare_stream.py <lite url> <component>... [--from N] [--sample K]
-
-  e.g. compare_stream.py http://127.0.0.1:5208 component_tdx_2_1... --from 45000000 --sample 5
 """
 import json, sys, time, urllib.request, urllib.error, random
 
@@ -16,7 +13,7 @@ PUBLIC = "https://stokenet.radixdlt.com"
 
 def post(base, path, body):
     r = urllib.request.Request(base + path, data=json.dumps(body).encode(),
-                               headers={"content-type": "application/json", "user-agent": "periscope-compare"})
+                               headers={"content-type": "application/json", "user-agent": "radix-inferencia-research"})
     t = time.time()
     try:
         with urllib.request.urlopen(r, timeout=60) as f:

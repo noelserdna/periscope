@@ -17,11 +17,40 @@ jobs:
       - name: Install Rust (rust-version from Cargo.toml)
         uses: dtolnay/rust-toolchain@master
         with:
-          toolchain: "1.92"
+          toolchain: "1.92.0"
+          components: clippy
       - uses: Swatinem/rust-cache@v2
       - name: Build
         run: cargo build --locked
-      - name: Test
-        run: cargo test --locked
+      - name: Clippy
+        run: cargo clippy --locked --all-targets -- -D warnings
+      - name: Test (unit and end to end, against a fake node that replays recorded answers)
+        run: cargo test --release --locked
       - name: Binary is named periscope
         run: test -x target/debug/periscope
+
+  image:
+    name: static image, built twice
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Two clean builds give the same binary
+        run: |
+          docker build --no-cache --target export --output type=local,dest=out1 .
+          docker build --no-cache --target export --output type=local,dest=out2 .
+          sha256sum out1/periscope out2/periscope
+          cmp out1/periscope out2/periscope
+      - name: The image starts
+        run: |
+          docker build -t periscope:ci .
+          docker run --rm periscope:ci --version
+
+  mutants:
+    name: the tests catch five known bugs
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.92.0"
+      - run: bash tests/mutants.sh

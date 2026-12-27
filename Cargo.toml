@@ -1,6 +1,6 @@
 [package]
 name = "periscope"
-version = "0.1.0"
+version = "0.2.1"
 edition = "2021"
 rust-version = "1.92"
 license = "Apache-2.0"
@@ -10,14 +10,36 @@ keywords = ["radix", "gateway", "indexer", "stokenet", "blockchain"]
 categories = ["command-line-utilities"]
 
 [dependencies]
+# blst (BLS12-381) comes with radix-common 1.4.0 as a non-optional dependency (`optional = false` in its Cargo.toml):
+# it cannot be removed with features. periscope never calls it.
 radix-common = { version = "=1.4.0", features = ["serde"] }
 tiny_http = "0.12"
 ureq = { version = "2", features = ["json"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 hex = "0.4"
+libc = "0.2"
+mimalloc = { version = "0.1", default-features = false, optional = true }
+
+[features]
+# Allocator. Default: the C library's (musl in the static build). Measured in December 2026 (tools/mem_blast.py, 18
+# components, 1,188 pages / 1.2 GB served by 8 clients): musl malloc 15 MB idle, 80 MB peak, back to 15 MB after the
+# burst; mimalloc 45 MB idle, 625 MB peak, 365 MB still held 2 min later; old glibc build 147 / 571 / 539 MB. musl
+# was 9 % slower over the burst (23.2 s against 21.2 s). `--features mimalloc` for throughput over memory.
+default = []
 
 [profile.release]
 opt-level = 3
+# a panic anywhere (indexer, persistence) kills the process, so that Docker's restart policy brings it back, instead of
+# an HTTP server that keeps serving a frozen index
+panic = "abort"
+codegen-units = 1
+strip = "symbols"
+
+[profile.dev]
+panic = "abort"
 
 [workspace]
 resolver = "3"
+
+[dev-dependencies]
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }

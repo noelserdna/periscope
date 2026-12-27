@@ -51,6 +51,23 @@ impl Decoder {
         if e["is_global"].as_bool() == Some(true) {
             return Ok(Some(addr));
         }
+        self.root_of(addr)
+    }
+
+    /// Global root of an entity whose substates a transaction changed (`substate_id` of the Core API receipt).
+    /// None if the entity no longer exists (deleted later: the Engine State API only knows the current state).
+    pub fn changed_root(&self, id: &Value) -> Result<Option<String>, String> {
+        let Some(addr) = id["entity_address"].as_str() else { return Ok(None) };
+        if id["entity_type"].as_str().is_some_and(|t| t.starts_with("Global")) {
+            return Ok(Some(addr.to_string()));
+        }
+        match self.root_of(addr.to_string()) {
+            Err(e) if e.contains(" 404") || e.contains(" 400") => Ok(None),
+            r => r,
+        }
+    }
+
+    fn root_of(&self, addr: String) -> Result<Option<String>, String> {
         if let Some(r) = self.roots.lock().unwrap().get(&addr) {
             return Ok(Some(r.clone()));
         }
@@ -144,7 +161,7 @@ pub fn fee_paid(fs: &Value) -> String {
     let mut t = Decimal::ZERO;
     for k in ["xrd_total_execution_cost", "xrd_total_finalization_cost", "xrd_total_storage_cost", "xrd_total_tipping_cost", "xrd_total_royalty_cost"] {
         if let Some(s) = fs[k].as_str() {
-            t = t + Decimal::try_from(s).unwrap_or(Decimal::ZERO);
+            t += Decimal::try_from(s).unwrap_or(Decimal::ZERO);
         }
     }
     t.to_string()
@@ -187,46 +204,4 @@ pub fn base_item(tx: &Value, epoch: u64, round: u64) -> Map<String, Value> {
         m.insert("intent_hash".into(), json!(i));
     }
     m
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn iso_ms_matches_the_gateway_format() {
-        assert_eq!(iso_ms(0), "1970-01-01T00:00:00Z");
-        assert_eq!(iso_ms(1_700_000_000_000), "2023-11-14T22:13:20Z");
-        // milliseconds without trailing zeros
-        assert_eq!(iso_ms(1_700_000_000_120), "2023-11-14T22:13:20.12Z");
-        assert_eq!(iso_ms(1_700_000_000_007), "2023-11-14T22:13:20.007Z");
-        // leap day
-        assert_eq!(iso_ms(1_709_164_800_500), "2024-02-29T00:00:00.5Z");
-    }
-
-    #[test]
-    fn gateway_style_removes_element_name_at_any_depth() {
-        let mut v = json!({"kind": "Array", "element_name": "Foo", "elements": [{"kind": "Tuple", "fields": [
-            {"kind": "Array", "element_name": "Bar", "elements": []}]}]});
-        gateway_style(&mut v);
-        assert_eq!(v, json!({"kind": "Array", "elements": [{"kind": "Tuple", "fields": [{"kind": "Array", "elements": []}]}]}));
-    }
-
-    #[test]
-    fn fee_paid_adds_all_cost_components() {
-        let fs = json!({"xrd_total_execution_cost": "0.1", "xrd_total_finalization_cost": "0.02", "xrd_total_storage_cost": "0.003",
-            "xrd_total_tipping_cost": "0", "xrd_total_royalty_cost": "1"});
-        assert_eq!(fee_paid(&fs), "1.123");
-    }
-
-    #[test]
-    fn status_and_hashes() {
-        assert_eq!(status_of(&json!({"status": "Succeeded"})), "CommittedSuccess");
-        assert_eq!(status_of(&json!({"status": "Failed"})), "CommittedFailure");
-        assert_eq!(status_of(&json!({})), "Unknown");
-        let v1 = json!({"notarized_transaction": {"hash_bech32m": "p1", "signed_intent": {"intent": {"hash_bech32m": "i1"}}}});
-        assert_eq!(hashes(&v1), (Some("i1".into()), Some("p1".into())));
-        let v2 = json!({"notarized_transaction": {"hash_bech32m": "p2", "signed_transaction_intent": {"transaction_intent": {"hash_bech32m": "i2"}}}});
-        assert_eq!(hashes(&v2), (Some("i2".into()), Some("p2".into())));
-    }
 }

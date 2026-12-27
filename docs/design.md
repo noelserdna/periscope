@@ -7,13 +7,18 @@ Source layout:
 
 | File | Role |
 |---|---|
-| `src/main.rs` | configuration, threads (indexer, cross-checker) and the HTTP server (8 workers on `tiny_http`) |
+| `src/main.rs` | start-up, threads (indexer, cross-checker, configuration reload, admin port) and the HTTP server (64 workers on `tiny_http` by default) |
+| `src/config.rs` | `config.json`; the component list can be re-read while running |
 | `src/core.rs` | JSON `POST` clients for the node's Core API and Engine State API and for the public Gateway |
 | `src/index.rs` | the indexer, the in-memory index and its persistence |
 | `src/decode.rs` | Core API → Gateway format: events with schema, global emitters, fees, timestamps, hashes |
 | `src/api.rs` | the Gateway API subset |
+| `src/sse.rs` | `GET /periscope/stream/subscribe`: the stream pushed as Server-Sent Events |
 | `src/check.rs` | cross-check against the public Gateway and latency probe |
+| `src/metrics.rs`, `src/logf.rs` | Prometheus metrics; rotated JSON-lines logs |
 | `tools/compare_stream.py` | one-off compatibility check of streams, `committed-details` and `transaction/status` |
+| `tools/compare_versions.py`, `push_delay.py`, `mem_blast.py` | comparisons between two versions: answers, delay, memory |
+| `tests/` | end-to-end tests against a fake node that replays recorded answers (`tools/record_fixtures.py` records them) |
 
 ## Goals and non-goals
 
@@ -42,23 +47,24 @@ reset, and checks the SHA-256 of `genesis.bin` before starting.
 
 The indexer (`index.rs`) runs in its own thread:
 
-1. It reads `/core/stream/transactions` in batches of 1,000 from the next state version, asking for raw SBOR events
-   only (no manifests, blobs, messages, balance changes or raw transactions). When the batch is empty it sleeps
-   150 ms; on errors it retries every 2 s and logs each kind of error once (the node may be behind the configured
+1. It reads `/core/stream/transactions` in batches of 1,000 from the next state version, asking for raw SBOR events,
+   state changes and the notarized payload (no decompiled manifests, blobs, messages or balance changes). When the
+   batch is empty it sleeps `poll_ms` (50 ms): the Core API has no push; on errors it retries every 2 s and logs each kind of error once (the node may be behind the configured
    start for hours while it syncs).
 2. For every transaction it updates the ledger state (state version, proposer timestamp) and, from `RoundUpdate`
    transactions, the epoch and round.
-3. Only user transactions (`User`, `UserV2`) at or after `start_state_version` are candidates. A cheap test runs first:
-   does any event come from a configured global entity, or from an internal entity? Only then are emitters resolved.
-4. A transaction is indexed when the set of its events' **global emitters** intersects the configured components. The
+3. Only user transactions (`User`, `UserV2`) are candidates, each component from its own `since_state_version`
+   (`start_state_version` by default).
+4. A transaction is indexed when a configured component is among its events' **global emitters** or its **affected**
+   entities (state changes), or is referenced by the manifest. The
    indexed item is the Gateway's committed transaction item (`state_version`, `epoch`, `round`, `round_timestamp`,
    `transaction_status`, `fee_paid`, `confirmed_at`, `payload_hash`, `intent_hash`) plus `receipt.status` and
-   `receipt.events`, and it also stores the set of emitters, the confirmation time and the indexing time.
+   `receipt.events`, plus the fee summary and the raw payload; it also stores the sets of emitters and affected entities, the confirmation time and the indexing time.
 5. If a transaction cannot be processed (typically because the Engine State API is briefly unavailable), the batch is
    committed up to the previous transaction and the same transaction is retried.
 
 `started` becomes true once the indexer has passed the configured start; until then `/stream/transactions` answers
-500 ("still catching up") rather than an incomplete list.
+503 with `Retry-After` ("still catching up") rather than an incomplete list.
 
 ### Global emitters
 
@@ -86,34 +92,51 @@ network encodes them.
 
 ## Persistence and reindexing
 
-There is no database. Everything is in `data_dir`:
+There is no database. Everything is in `data_dir` (index format 3):
 
-- `index.jsonl`: one indexed transaction per line, appended and `fsync`ed after each batch;
-- `cursor.json`: last state version read, epoch, round and timestamp, plus the **component set and start** the index
-  was built with. It is written to a temporary file and renamed, so it is never half-written.
+- `index.jsonl`: one indexed transaction per line, appended and `fsync`ed after each batch, without its raw payload;
+- `raw.bin`: the raw payloads, in binary; each line of the index holds the offset and length of its own;
+- `cursor.json`: last state version read, epoch, round and timestamp, the length of `raw.bin`, and for each component its
+  start and whether its history is complete. It is written to a temporary file and renamed, so it is never half-written.
 
-On start the index is loaded into memory; lines past the cursor (written before a crash, after the last cursor) are
-dropped and read again from the node, and duplicates are skipped.
+In memory, each transaction is kept **already serialised**, in pieces. A page of the stream is those pieces put one after
+another, so nothing is serialised again on each request; raw payloads are read from `raw.bin` only when asked for.
 
-If `config.json` now lists a component that the index was not built with, or a lower `start_state_version`, the
-stored index cannot be complete for it: serving it would return an empty list that looks correct. In that case
-Periscope renames `index.jsonl` and `cursor.json` to `*.before-<ms>` and reads the stream again from the start.
-Removing a component does not trigger a rebuild (the index is a superset).
+On start:
 
-The first read starts 2,000 versions before `start_state_version` so that the epoch and round are known when the first
-candidate transaction arrives.
+- lines past the cursor (written before a crash) are dropped and read again, and `raw.bin` is cut to the length in the
+  cursor;
+- a broken line, or a payload outside the file, takes the index back to the last good transaction, and the stream is read
+  again from there;
+- an index of format 2 is converted in place; an older one (0.1) is set aside as `*.before-<ms>` and rebuilt.
+
+If the index cannot be written (a full disk, for example), the process **exits with an error** instead of going on with an
+index that is no longer saved. A lock file prevents two instances from sharing a directory.
+
+The first read starts 2,000 versions before the start so that the epoch and round are known when the first candidate
+transaction arrives.
+
+### Changing the components while running
+
+`config.json` is re-read when it changes, on `SIGHUP`, or through the admin port (loopback only, with a bearer token). A
+new component is indexed live from that moment, and a separate thread reads its history from its own start, at most
+`backfill_batches_per_sec` batches per second so as not to load the node. Until it ends, any query that names it gets a
+503: a partial list would look complete. A test checks that the result is the index a full rebuild would give. Removing a
+component takes effect at once.
 
 ## HTTP API
 
-`main.rs` runs 8 worker threads over one `tiny_http` server. Only `POST` is accepted (plus `GET /periscope/health` and its
-alias `GET /lite/health`); empty bodies count as `{}`. Requests that fail or take more than 2 s are logged to `requests.jsonl`.
+Only `POST` is accepted, except for `GET` on Periscope's own endpoints; empty bodies count as `{}`, and bodies over 4 MiB
+get a 413. Every path under `/periscope/` also answers under `/lite/`. Requests that fail or take more than 2 s are logged
+to `requests.jsonl`.
 
-- `/stream/transactions` is served from the in-memory index. Unknown top-level keys, unsupported `kind_filter`,
-  opt-ins other than `receipt_events`, an empty or missing `event_global_emitters_filter`, or a component outside the
-  configured set all return 400. Cursors are opaque strings (`gl1:<state version>`, the next version to return in the
-  stream's direction). `at_ledger_state` above the indexed tip returns 400.
+- `/stream/transactions` is served from the in-memory index. Unknown top-level keys, unsupported `kind_filter` or opt-ins,
+  a query without either filter (`event_global_emitters_filter`, `affected_global_entities_filter`) or with an empty one,
+  or a component outside the configured set all return 400. Cursors are opaque strings (`gl1:<state version>`, the next
+  version to return in the stream's direction). `at_ledger_state` above the indexed tip returns 400.
 - `/status/gateway-status` reports the last **indexed** state version, not the node's: a client that reads the tip and
   then streams up to it will never skip a transaction that is committed but not yet indexed.
+- `/transaction/preview` is forwarded to the Core API, with the Gateway's names in the answer.
 - `/transaction/committed-details` reads the receipt from the Core API, so it works for any committed transaction.
   Epoch and round come from the index when the transaction is indexed, otherwise from the last `RoundUpdate` before it
   in the stream.
@@ -123,6 +146,36 @@ alias `GET /lite/health`); empty bodies count as `{}`. Requests that fail or tak
   from `/entity/info` and from the package's `code_original_code` and `code_vm_type` collections (as the Gateway
   shapes them, so that a client can check the hash of the deployed code).
 
+`TCP_NODELAY` is set on the listening socket. Without it, any answer over 1 KB waited about 40 ms for the client's delayed
+acknowledgement, on Linux.
+
+### Waiting and pushing
+
+These are extensions of ours, listed in `release_info.lite_extensions` of `/status/gateway-status`. A client that does not
+use them sees the ordinary Gateway API.
+
+- `lite_wait_ms` in `/stream/transactions` (order `Asc`, no `at_ledger_state`): answers as soon as there is a transaction
+  after the cursor, or when the time is up.
+- `lite_wait_ms` in `/transaction/status`: answers when the transaction is committed and indexed
+  (`lite_index_caught_up: true`), at once if it is permanently rejected, or when the time is up.
+- At most `max_waits` requests wait at once, so that waiting never starves plain reads. Beyond that, the answer is
+  immediate, and the stream marks it with `X-Lite-Wait: busy`.
+- `GET /periscope/stream/subscribe`: one `event: transaction` per transaction, with its state version as `id`, so a client
+  resumes with `Last-Event-ID`. A comment every 15 s keeps the connection alive. Beyond `max_sse_subscribers`, 503.
+
+### Health
+
+`/periscope/health` gives a `status` and a list of `reasons`:
+
+| Status | Reasons | HTTP |
+|---|---|---|
+| `ok` | none | 200 |
+| `degraded` | `not_started`, `tip_too_old`, `node_tip_stalled`, `core_api_unreachable` (over 10 s), `cross_check_differences` | 503 |
+| `down` | `indexer_not_alive`, `core_api_unreachable` (over 30 s) | 503 |
+
+`periscope --healthcheck` exits with 0 unless the process does not answer or is `down`: restarting does not cure a
+`degraded` one. The image uses it as its `HEALTHCHECK`.
+
 ## Cross-check
 
 When `public_gateway` is set, a second thread (`check.rs`) compares Periscope with the public Gateway every
@@ -130,11 +183,16 @@ When `public_gateway` is set, a second thread (`check.rs`) compares Periscope wi
 
 1. It takes the common tip (the lower of the public Gateway's and the indexed tip).
 2. For each component, it reads the public Gateway's stream between the last checked version and the common tip
-   (same filter, Asc, events opted in), and the same range from the index.
+   (same filter, Asc, events opted in), and the same range from the index; then again by affected entity, with the raw
+   payload.
 3. It compares item by item: presence on both sides, the nine transaction fields listed above, `receipt.status`, and
    the full `receipt.events` array (reporting the first differing event).
 4. Each round goes to `check.jsonl`; differences are also printed to stderr, and the totals are exposed in
    `/periscope/health` under `check` (`items_compared_lite`, `items_compared_public`, `differences`, `checked_up_to`).
+5. Every `deep_check_interval_secs`, it also compares `committed-details` and `transaction/status` of the latest
+   `deep_check_sample` indexed transactions, and `entity/details` of the components. Outputs are compared by their `hex`:
+   the Core API also decodes them (`programmatic_json`), and the public Gateway returns `null` there.
+6. If the last round found differences, health turns `degraded`.
 
 ## Latency probe
 
@@ -163,6 +221,9 @@ The cross-check found these differences with the public Gateway during developme
 3. **`element_name`.** `sbor` 1.4.0 adds `element_name` to arrays of named types in programmatic JSON; the Gateway
    does not. Periscope removes it at any depth (`decode::gateway_style`).
 
+The end-to-end tests cover these three, the AND filters and `TCP_NODELAY`; `tests/mutants.sh` puts each bug back and checks
+that a test fails.
+
 Another bug, in the latency probe, was found later in review: it used to send one query with all pending components,
 which, with AND semantics, made most transactions look unseen. It now queries per component (see above).
 
@@ -171,11 +232,11 @@ which, with AND semantics, made most transactions look unseen. It now queries pe
 See the [README](../README.md#results) for the compatibility, speed and memory figures, and
 [Full node requirements](../README.md#full-node-requirements) for the node.
 
-In addition, measured while the node was still syncing (it commits batches of about 1,000 transactions), the delay
+In addition, measured with version 0.1 while the node was still syncing (it commits batches of about 1,000 transactions), the delay
 between the node's commit and indexing was a median of 1.3 s, p95 2.5 s, maximum 3.5 s (1,533 samples). At the tip,
 with about 1 tx/s, the measured median from the proposer's round timestamp to indexing was 2.8 s (1.7-3.7 s) against
 at most 3.3 s (2.1-4.3 s) for the public Gateway, on only 9 samples: the time is dominated by the node's own commit,
-not by the 150 ms polling interval.
+not by the polling interval (150 ms then, 50 ms now).
 
 ## Trust model
 

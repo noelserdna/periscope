@@ -10,19 +10,19 @@
  "_listen": "Address of periscope's HTTP API. There is no TLS or authentication: keep it on 127.0.0.1.",
  "listen": "127.0.0.1:5208",
 
- "_data_dir": "Index, cursor and logs (index.jsonl, cursor.json, check.jsonl, latency.jsonl, indexer.jsonl, requests.jsonl). Relative to this file.",
+ "_data_dir": "Index, cursor and logs (index.jsonl, raw.bin, cursor.json, check.jsonl, latency.jsonl, indexer.jsonl, requests.jsonl). Relative to this file. One running instance per directory.",
  "data_dir": "data",
 
- "_start_state_version": "First state version to index. Set it just before the oldest of your components was deployed: nothing earlier is served. Lowering it later, or adding a component, makes periscope read the stream again from here (the old files are kept as *.before-<ms>).",
+ "_start_state_version": "First state version to index, and the default 'since_state_version' of every component. Set it just before the oldest of your components was deployed: nothing earlier is served.",
  "start_state_version": 46000000,
 
  "_public_gateway": "Optional. Public Gateway used for the continuous cross-check and the latency probe. Remove the key to disable both.",
  "public_gateway": "https://stokenet.radixdlt.com",
 
- "_check_interval_secs": "Seconds between cross-check rounds.",
+ "_check_interval_secs": "Seconds between cross-check rounds. A deeper check of a few transactions runs every deep_check_interval_secs (600).",
  "check_interval_secs": 60,
 
- "_components": "Global component addresses to index. A transaction is indexed when one of its events was emitted by a listed component or by an entity it owns (its vaults, for example). Each entry is an address string or an object: address, optional name (a note for you), optional probe (default true: include it in the latency probe, one public Gateway query per component).",
+ "_components": "Global addresses to index. A transaction is indexed when a listed component (or an entity it owns, such as a vault) emitted an event, had its state changed, or is referenced by the manifest. Each entry is an address string or an object {address, name, since_state_version | since_intent, probe}. This list is re-read while running: no restart needed.",
  "components": [
   {
    "address": "component_tdx_2_1cptxxxxxxxxxfaucetxxxxxxxxx000527798379xxxxxxxxxyulkzl",
